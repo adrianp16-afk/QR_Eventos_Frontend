@@ -1,1 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Event Registration</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="card">
+    <h1 id="title">Event Invitation</h1>
+    <img id="inviteImg" style="max-width:100%; display:none; margin-bottom:15px;">
+    <p id="details"></p>
 
+    <form id="guestForm">
+      <label>Enter your full name to register:</label>
+      <input type="text" id="fullName" placeholder="Full Name" required>
+      <button type="submit">Confirm Attendance</button>
+    </form>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const eventCode = params.get('code');
+
+    // Load public event details
+    async function loadEventInfo() {
+      if (!eventCode) {
+        alert('Invalid QR Link: No event code found.');
+        document.getElementById('title').innerText = 'Invalid QR Link';
+        document.getElementById('guestForm').style.display = 'none';
+        return;
+      }
+
+      const res = await fetch(`${API_URL}/api/events/code/${eventCode}`);
+      if (res.ok) {
+        const ev = await res.json();
+        document.getElementById('title').innerText = ev.eventName;
+        document.getElementById('details').innerText = `${ev.description || ''} - ${ev.location || ''}`;
+        if (ev.invitationImage) {
+          const img = document.getElementById('inviteImg');
+          img.src = ev.invitationImage;
+          img.style.display = 'block';
+        }
+      } else {
+        alert('Event not found or no longer active.');
+        document.getElementById('guestForm').style.display = 'none';
+      }
+    }
+
+    // Register guest
+    document.getElementById('guestForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const fullName = document.getElementById('fullName').value;
+
+      const res = await fetch(`${API_URL}/api/guests/${eventCode}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName })
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        alert('Registration confirmed! Welcome to the event.');
+        document.getElementById('guestForm').reset();
+      } else {
+        alert(data.message || 'Sorry, registration failed.');
+      }
+    });
+
+    loadEventInfo();
+  </script>
+</body>
+</html>
