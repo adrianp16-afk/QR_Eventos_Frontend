@@ -42,7 +42,7 @@
   </div>
 
   <!-- GUESTS -->
-  <div class="card" id="guestSection" style="display:none;">
+  <div class="card" id="guestSection" style="display: none;">
     <h2 id="guestTitle">Guest List</h2>
     <p id="guestCount"></p>
     <ul id="guestList"></ul>
@@ -64,105 +64,159 @@
       return String(API_URL || '').replace(/\/+$/, '');
     }
 
+    function escapeInlineJs(value) {
+      return String(value || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/\r?\n/g, ' ');
+    }
+
     async function loadEvents() {
-      const baseUrl = getCleanApiUrl();
-      const res = await fetch(`${baseUrl}/api/events`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: {
-          'Authorization': 'Bearer ' + token,
-          'Cache-Control': 'no-cache'
+      try {
+        const baseUrl = getCleanApiUrl();
+        const res = await fetch(`${baseUrl}/api/events`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: {
+            'Authorization': 'Bearer ' + token,
+            'Cache-Control': 'no-cache'
+          }
+        });
+
+        if (res.status === 401) {
+          logout();
+          return;
         }
-      });
 
-      if (res.status === 401) {
-        logout();
-        return;
-      }
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.message || `Error ${res.status} loading events.`);
+          return;
+        }
 
-      const data = await res.json();
-      const events = Array.isArray(data) ? data : (data.events || []);
-      const tbody = document.getElementById('eventsTable');
-      tbody.innerHTML = '';
+        const events = Array.isArray(data) ? data : (data.events || []);
+        const tbody = document.getElementById('eventsTable');
+        tbody.innerHTML = '';
 
-      for (let i = 0; i < events.length; i++) {
-        const ev = events[i];
-        const guestLink = `./register_guest.html?code=${ev.eventCode}`;
-        const formattedDate = ev.date ? new Date(ev.date).toLocaleDateString() : '';
+        for (let i = 0; i < events.length; i++) {
+          const ev = events[i];
+          const guestLink = `./register_guest.html?code=${ev.eventCode}`;
+          const formattedDate = ev.date ? new Date(ev.date).toLocaleDateString() : '';
+          const safeEventName = escapeInlineJs(ev.eventName);
 
-        tbody.innerHTML += `
-          <tr>
-            <td><strong>${ev.eventName || ''}</strong><br><small>${ev.location || ''}</small></td>
-            <td>${formattedDate}</td>
-            <td>${ev.guestLimit ?? ''}</td>
-            <td>
-              ${ev.qrInvitation ? `<img src="${ev.qrInvitation}" width="100"><br>` : ''}
-              <a href="${guestLink}" target="_blank">Open Guest Link</a>
-            </td>
-            <td>
-              <button onclick="viewGuests('${ev._id}', '${(ev.eventName || '').replace(/'/g, "\\'")}', ${ev.guestLimit ?? 0})">Guests</button>
-              <button class="danger" onclick="deleteEvent('${ev._id}')">Delete</button>
-            </td>
-          </tr>
-        `;
+          tbody.innerHTML += `
+            <tr>
+              <td><strong>${ev.eventName || ''}</strong><br><small>${ev.location || ''}</small></td>
+              <td>${formattedDate}</td>
+              <td>${ev.guestLimit ?? ''}</td>
+              <td>
+                ${ev.qrInvitation ? `<img src="${ev.qrInvitation}" width="100"><br>` : ''}
+                <a href="${guestLink}" target="_blank">Open Guest Link</a>
+              </td>
+              <td>
+                <button type="button" onclick="viewGuests('${ev._id}', '${safeEventName}', ${ev.guestLimit ?? 0})">Guests</button>
+                <button type="button" class="danger" onclick="deleteEvent('${ev._id}')">Delete</button>
+              </td>
+            </tr>
+          `;
+        }
+      } catch (err) {
+        console.error('Error loading events:', err);
+        alert('Failed to load events.');
       }
     }
 
     document.getElementById('eventForm').addEventListener('submit', async function (e) {
       e.preventDefault();
-      const baseUrl = getCleanApiUrl();
-      const body = {
-        eventName: document.getElementById('eventName').value,
-        description: document.getElementById('description').value,
-        date: document.getElementById('date').value,
-        location: document.getElementById('location').value,
-        guestLimit: Number(document.getElementById('guestLimit').value),
-        invitationImage: document.getElementById('invitationImage').value
-      };
+      try {
+        const baseUrl = getCleanApiUrl();
+        const body = {
+          eventName: document.getElementById('eventName').value,
+          description: document.getElementById('description').value,
+          date: document.getElementById('date').value,
+          location: document.getElementById('location').value,
+          guestLimit: Number(document.getElementById('guestLimit').value),
+          invitationImage: document.getElementById('invitationImage').value
+        };
 
-      const res = await fetch(`${baseUrl}/api/events`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token
-        },
-        body: JSON.stringify(body)
-      });
+        const res = await fetch(`${baseUrl}/api/events`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + token
+          },
+          body: JSON.stringify(body)
+        });
 
-      const data = await res.json();
-      if (res.ok) {
-        alert('Event created and QR code generated!');
-        document.getElementById('eventForm').reset();
-        loadEvents();
-      } else {
-        alert(data.message || 'Error creating event');
+        const data = await res.json();
+        if (res.ok) {
+          alert('Event created and QR code generated!');
+          document.getElementById('eventForm').reset();
+          loadEvents();
+        } else {
+          alert(data.message || 'Error creating event');
+        }
+      } catch (err) {
+        console.error('Error creating event:', err);
+        alert('Failed to create event.');
       }
     });
 
     async function viewGuests(eventId, eventName, limit) {
-      const baseUrl = getCleanApiUrl();
-      const res = await fetch(`${baseUrl}/api/events/${eventId}/guests`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: {
-          'Authorization': 'Bearer ' + token,
-          'Cache-Control': 'no-cache'
+      try {
+        const baseUrl = getCleanApiUrl();
+        const res = await fetch(`${baseUrl}/api/events/${eventId}/guests`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: {
+            'Authorization': 'Bearer ' + token,
+            'Cache-Control': 'no-cache'
+          }
+        });
+
+        if (res.status === 401) {
+          logout();
+          return;
         }
-      });
 
-      const data = await res.json();
-      const guests = Array.isArray(data) ? data : (Array.isArray(data.guests) ? data.guests : []);
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.message || `Error ${res.status} loading guests.`);
+          return;
+        }
 
-      document.getElementById('guestSection').style.display = 'block';
-      document.getElementById('guestTitle').innerText = `Guests for: ${eventName}`;
-      document.getElementById('guestCount').innerText = `Registered: ${guests.length} / ${limit}`;
+        const guests = Array.isArray(data) ? data : (Array.isArray(data.guests) ? data.guests : []);
 
-      const list = document.getElementById('guestList');
-      list.innerHTML = '';
-      for (let i = 0; i < guests.length; i++) {
-        const g = guests[i];
-        const dateText = g.registeredAt ? new Date(g.registeredAt).toLocaleString() : '';
-        list.innerHTML += `<li>${g.fullName || 'Unnamed'}${dateText ? ` (${dateText})` : ''}</li>`;
+        const section = document.getElementById('guestSection');
+        const titleEl = document.getElementById('guestTitle');
+        const countEl = document.getElementById('guestCount');
+        const list = document.getElementById('guestList');
+
+        section.style.display = 'block';
+        titleEl.textContent = `Guests for: ${eventName}`;
+        countEl.textContent = `Registered: ${guests.length} / ${limit}`;
+        list.innerHTML = '';
+
+        if (guests.length === 0) {
+          const emptyLi = document.createElement('li');
+          emptyLi.textContent = 'No guests registered yet.';
+          list.appendChild(emptyLi);
+        } else {
+          for (let i = 0; i < guests.length; i++) {
+            const g = guests[i];
+            const li = document.createElement('li');
+            const dateText = g.registeredAt ? new Date(g.registeredAt).toLocaleString() : '';
+            li.textContent = dateText
+              ? `${g.fullName || 'Unnamed'} (${dateText})`
+              : (g.fullName || 'Unnamed');
+            list.appendChild(li);
+          }
+        }
+
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) {
+        console.error('Error loading guests:', err);
+        alert('Failed to load guests.');
       }
     }
 
@@ -171,17 +225,27 @@
         return;
       }
 
-      const baseUrl = getCleanApiUrl();
-      const res = await fetch(`${baseUrl}/api/events/${eventId}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': 'Bearer ' + token }
-      });
+      try {
+        const baseUrl = getCleanApiUrl();
+        const res = await fetch(`${baseUrl}/api/events/${eventId}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
 
-      if (res.ok) {
-        alert('Event deleted successfully.');
-        loadEvents();
-      } else {
-        alert('Could not delete the event.');
+        if (res.ok) {
+          alert('Event deleted successfully.');
+          const guestSection = document.getElementById('guestSection');
+          if (guestSection) {
+            guestSection.style.display = 'none';
+          }
+          loadEvents();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.message || 'Could not delete the event.');
+        }
+      } catch (err) {
+        console.error('Error deleting event:', err);
+        alert('Failed to delete the event.');
       }
     }
 
