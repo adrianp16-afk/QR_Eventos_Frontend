@@ -5,6 +5,66 @@
   <title>My Events</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
+  <style>
+    .action-cell {
+      position: relative;
+      white-space: nowrap;
+    }
+
+    .guest-popover-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      z-index: 1000;
+      min-width: 260px;
+      max-width: 340px;
+      max-height: 280px;
+      overflow-y: auto;
+      padding: 12px;
+      background-color: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.16);
+      text-align: left;
+    }
+
+    .guest-popover-menu.open {
+      display: block;
+    }
+
+    .guest-popover-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 0.85rem;
+    }
+
+    .guest-popover-list {
+      list-style: disc;
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .guest-popover-list li {
+      padding: 4px 0;
+      font-size: 0.88rem;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .guest-popover-list li:last-child {
+      border-bottom: none;
+    }
+
+    .btn-mini {
+      padding: 3px 7px;
+      font-size: 0.75rem;
+    }
+  </style>
 </head>
 <body>
   <h1>Event Dashboard</h1>
@@ -41,19 +101,14 @@
     </table>
   </div>
 
-  <!-- GUESTS -->
-  <div class="card" id="guestSection" style="display: none;">
-    <h2 id="guestTitle">Guest List</h2>
-    <p id="guestCount"></p>
-    <ul id="guestList"></ul>
-  </div>
-
   <script src="config.js"></script>
   <script>
     const token = localStorage.getItem('token');
     if (!token) {
       window.location.href = './index.html';
     }
+
+    let activeMenuEventId = null;
 
     function logout() {
       localStorage.removeItem('token');
@@ -70,6 +125,18 @@
         .replace(/'/g, "\\'")
         .replace(/\r?\n/g, ' ');
     }
+
+    function closeAllGuestMenus() {
+      const menus = document.querySelectorAll('.guest-popover-menu.open');
+      menus.forEach((menu) => menu.classList.remove('open'));
+      activeMenuEventId = null;
+    }
+
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('.action-cell')) {
+        closeAllGuestMenus();
+      }
+    });
 
     async function loadEvents() {
       try {
@@ -97,6 +164,7 @@
         const events = Array.isArray(data) ? data : (data.events || []);
         const tbody = document.getElementById('eventsTable');
         tbody.innerHTML = '';
+        activeMenuEventId = null;
 
         for (let i = 0; i < events.length; i++) {
           const ev = events[i];
@@ -113,9 +181,37 @@
                 ${ev.qrInvitation ? `<img src="${ev.qrInvitation}" width="100"><br>` : ''}
                 <a href="${guestLink}" target="_blank">Open Guest Link</a>
               </td>
-              <td>
-                <button type="button" onclick="viewGuests('${ev._id}', '${safeEventName}', ${ev.guestLimit ?? 0})">Guests</button>
+              <td class="action-cell">
+                <button
+                  type="button"
+                  onclick="toggleGuestMenu(event, '${ev._id}', '${safeEventName}', ${ev.guestLimit ?? 0})"
+                >
+                  Guests &#9662;
+                </button>
                 <button type="button" class="danger" onclick="deleteEvent('${ev._id}')">Delete</button>
+
+                <div class="guest-popover-menu" id="guest-menu-${ev._id}">
+                  <div class="guest-popover-header">
+                    <span id="guest-menu-count-${ev._id}">Registered: 0 / ${ev.guestLimit ?? 0}</span>
+                    <div>
+                      <button
+                        type="button"
+                        class="btn-mini"
+                        onclick="fetchGuestMenu('${ev._id}', ${ev.guestLimit ?? 0})"
+                      >
+                        Refresh
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-mini"
+                        onclick="closeAllGuestMenus()"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  </div>
+                  <ul class="guest-popover-list" id="guest-menu-list-${ev._id}"></ul>
+                </div>
               </td>
             </tr>
           `;
@@ -162,7 +258,31 @@
       }
     });
 
-    async function viewGuests(eventId, eventName, limit) {
+    async function toggleGuestMenu(domEvent, eventId, eventName, limit) {
+      domEvent.stopPropagation();
+
+      const menu = document.getElementById(`guest-menu-${eventId}`);
+      if (!menu) return;
+
+      const wasOpen = menu.classList.contains('open');
+      closeAllGuestMenus();
+
+      if (wasOpen) {
+        return;
+      }
+
+      menu.classList.add('open');
+      activeMenuEventId = eventId;
+      await fetchGuestMenu(eventId, limit);
+    }
+
+    async function fetchGuestMenu(eventId, limit) {
+      const countEl = document.getElementById(`guest-menu-count-${eventId}`);
+      const listEl = document.getElementById(`guest-menu-list-${eventId}`);
+      if (!countEl || !listEl) return;
+
+      listEl.innerHTML = '<li>Loading guests...</li>';
+
       try {
         const baseUrl = getCleanApiUrl();
         const res = await fetch(`${baseUrl}/api/events/${eventId}/guests`, {
@@ -181,42 +301,33 @@
 
         const data = await res.json();
         if (!res.ok) {
-          alert(data.message || `Error ${res.status} loading guests.`);
+          listEl.innerHTML = `<li>${data.message || `Error ${res.status} loading guests.`}</li>`;
           return;
         }
 
         const guests = Array.isArray(data) ? data : (Array.isArray(data.guests) ? data.guests : []);
-
-        const section = document.getElementById('guestSection');
-        const titleEl = document.getElementById('guestTitle');
-        const countEl = document.getElementById('guestCount');
-        const list = document.getElementById('guestList');
-
-        section.style.display = 'block';
-        titleEl.textContent = `Guests for: ${eventName}`;
         countEl.textContent = `Registered: ${guests.length} / ${limit}`;
-        list.innerHTML = '';
+        listEl.innerHTML = '';
 
         if (guests.length === 0) {
           const emptyLi = document.createElement('li');
           emptyLi.textContent = 'No guests registered yet.';
-          list.appendChild(emptyLi);
-        } else {
-          for (let i = 0; i < guests.length; i++) {
-            const g = guests[i];
-            const li = document.createElement('li');
-            const dateText = g.registeredAt ? new Date(g.registeredAt).toLocaleString() : '';
-            li.textContent = dateText
-              ? `${g.fullName || 'Unnamed'} (${dateText})`
-              : (g.fullName || 'Unnamed');
-            list.appendChild(li);
-          }
+          listEl.appendChild(emptyLi);
+          return;
         }
 
-        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        for (let i = 0; i < guests.length; i++) {
+          const g = guests[i];
+          const li = document.createElement('li');
+          const dateText = g.registeredAt ? new Date(g.registeredAt).toLocaleString() : '';
+          li.textContent = dateText
+            ? `${g.fullName || 'Unnamed'} (${dateText})`
+            : (g.fullName || 'Unnamed');
+          listEl.appendChild(li);
+        }
       } catch (err) {
         console.error('Error loading guests:', err);
-        alert('Failed to load guests.');
+        listEl.innerHTML = '<li>Failed to load guests.</li>';
       }
     }
 
@@ -234,10 +345,6 @@
 
         if (res.ok) {
           alert('Event deleted successfully.');
-          const guestSection = document.getElementById('guestSection');
-          if (guestSection) {
-            guestSection.style.display = 'none';
-          }
           loadEvents();
         } else {
           const data = await res.json().catch(() => ({}));
