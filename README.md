@@ -1,5 +1,4 @@
 # QR_Eventos_Frontend
-# QR Event Registration (Frontend)
 
 Simple web interface built as part of our event-driven programming project. It allows event hosts to manage their events easily and lets guests confirm their attendance by scanning a QR code.
 
