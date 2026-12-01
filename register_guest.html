@@ -51,20 +51,32 @@
     // Register guest
     document.getElementById('guestForm').addEventListener('submit', async function (e) {
       e.preventDefault();
-      const fullName = document.getElementById('fullName').value;
+      const fullName = document.getElementById('fullName').value.trim();
 
-      const res = await fetch(`${API_URL}/api/guests/${eventCode}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName })
-      });
+      try {
+        const cleanBaseUrl = String(API_URL || '').replace(/\/+$/, '');
+        const res = await fetch(`${cleanBaseUrl}/api/guests/${encodeURIComponent(eventCode)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fullName })
+        });
 
-      const data = await res.json();
-      if (res.ok) {
-        alert('Registration confirmed! Welcome to the event.');
-        document.getElementById('guestForm').reset();
-      } else {
-        alert(data.message || 'Sorry, registration failed.');
+        const text = await res.text();
+        let data = {};
+        try {
+          data = text ? JSON.parse(text) : {};
+        } catch {
+          data = { message: text || `HTTP ${res.status}` };
+        }
+
+        if (res.ok) {
+          alert('Registration confirmed! Welcome to the event.');
+          document.getElementById('guestForm').reset();
+        } else {
+          alert(data.message || `Error ${res.status}: registration failed.`);
+        }
+      } catch (err) {
+        alert(`Network error: ${err.message}`);
       }
     });
 
