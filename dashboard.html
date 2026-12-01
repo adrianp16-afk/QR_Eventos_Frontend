@@ -60,10 +60,20 @@
       window.location.href = './index.html';
     }
 
+    function getCleanApiUrl() {
+      return String(API_URL || '').replace(/\/+$/, '');
+    }
+
     async function loadEvents() {
-      const res = await fetch(`${API_URL}/api/events/${eventId}/guests`, {
-  headers: { 'Authorization': 'Bearer ' + token }
-});
+      const baseUrl = getCleanApiUrl();
+      const res = await fetch(`${baseUrl}/api/events`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          'Cache-Control': 'no-cache'
+        }
+      });
 
       if (res.status === 401) {
         logout();
@@ -100,6 +110,7 @@
 
     document.getElementById('eventForm').addEventListener('submit', async function (e) {
       e.preventDefault();
+      const baseUrl = getCleanApiUrl();
       const body = {
         eventName: document.getElementById('eventName').value,
         description: document.getElementById('description').value,
@@ -109,7 +120,7 @@
         invitationImage: document.getElementById('invitationImage').value
       };
 
-      const res = await fetch(`${API_URL}/api/events`, {
+      const res = await fetch(`${baseUrl}/api/events`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -128,38 +139,40 @@
       }
     });
 
-   async function viewGuests(eventId, eventName, limit) {
-  const res = await fetch(`${API_URL}/api/events/${eventId}/guests`, {
-    method: 'GET',
-    cache: 'no-store',
-    headers: {
-      'Authorization': 'Bearer ' + token,
-      'Cache-Control': 'no-cache'
+    async function viewGuests(eventId, eventName, limit) {
+      const baseUrl = getCleanApiUrl();
+      const res = await fetch(`${baseUrl}/api/events/${eventId}/guests`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          'Cache-Control': 'no-cache'
+        }
+      });
+
+      const data = await res.json();
+      const guests = Array.isArray(data) ? data : (Array.isArray(data.guests) ? data.guests : []);
+
+      document.getElementById('guestSection').style.display = 'block';
+      document.getElementById('guestTitle').innerText = `Guests for: ${eventName}`;
+      document.getElementById('guestCount').innerText = `Registered: ${guests.length} / ${limit}`;
+
+      const list = document.getElementById('guestList');
+      list.innerHTML = '';
+      for (let i = 0; i < guests.length; i++) {
+        const g = guests[i];
+        const dateText = g.registeredAt ? new Date(g.registeredAt).toLocaleString() : '';
+        list.innerHTML += `<li>${g.fullName || 'Unnamed'}${dateText ? ` (${dateText})` : ''}</li>`;
+      }
     }
-  });
-
-  const data = await res.json();
-  const guests = Array.isArray(data) ? data : (Array.isArray(data.guests) ? data.guests : []);
-
-  document.getElementById('guestSection').style.display = 'block';
-  document.getElementById('guestTitle').innerText = `Guests for: ${eventName}`;
-  document.getElementById('guestCount').innerText = `Registered: ${guests.length} / ${limit}`;
-
-  const list = document.getElementById('guestList');
-  list.innerHTML = '';
-  for (let i = 0; i < guests.length; i++) {
-    const g = guests[i];
-    const dateText = g.registeredAt ? new Date(g.registeredAt).toLocaleString() : '';
-    list.innerHTML += `<li>${g.fullName || 'Unnamed'}${dateText ? ` (${dateText})` : ''}</li>`;
-  }
-}
 
     async function deleteEvent(eventId) {
       if (!confirm('Are you sure you want to delete this event?')) {
         return;
       }
 
-      const res = await fetch(`${API_URL}/api/events/${eventId}`, {
+      const baseUrl = getCleanApiUrl();
+      const res = await fetch(`${baseUrl}/api/events/${eventId}`, {
         method: 'DELETE',
         headers: { 'Authorization': 'Bearer ' + token }
       });
