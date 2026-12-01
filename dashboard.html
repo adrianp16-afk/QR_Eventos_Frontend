@@ -128,24 +128,31 @@
       }
     });
 
-    async function viewGuests(eventId, eventName, limit) {
-      const res = await fetch(`${API_URL}/api/events/${eventId}`, {
-  headers: { 'Authorization': 'Bearer ' + token }
-});
-      const data = await res.json();
-      const guests = data.guests || data || [];
-
-      document.getElementById('guestSection').style.display = 'block';
-      document.getElementById('guestTitle').innerText = `Guests for: ${eventName}`;
-      document.getElementById('guestCount').innerText = `Registered: ${guests.length} / ${limit}`;
-
-      const list = document.getElementById('guestList');
-      list.innerHTML = '';
-      for (let i = 0; i < guests.length; i++) {
-        const g = guests[i];
-        list.innerHTML += `<li>${g.fullName} (${new Date(g.registeredAt).toLocaleString()})</li>`;
-      }
+   async function viewGuests(eventId, eventName, limit) {
+  const res = await fetch(`${API_URL}/api/events/${eventId}/guests`, {
+    method: 'GET',
+    cache: 'no-store',
+    headers: {
+      'Authorization': 'Bearer ' + token,
+      'Cache-Control': 'no-cache'
     }
+  });
+
+  const data = await res.json();
+  const guests = Array.isArray(data) ? data : (Array.isArray(data.guests) ? data.guests : []);
+
+  document.getElementById('guestSection').style.display = 'block';
+  document.getElementById('guestTitle').innerText = `Guests for: ${eventName}`;
+  document.getElementById('guestCount').innerText = `Registered: ${guests.length} / ${limit}`;
+
+  const list = document.getElementById('guestList');
+  list.innerHTML = '';
+  for (let i = 0; i < guests.length; i++) {
+    const g = guests[i];
+    const dateText = g.registeredAt ? new Date(g.registeredAt).toLocaleString() : '';
+    list.innerHTML += `<li>${g.fullName || 'Unnamed'}${dateText ? ` (${dateText})` : ''}</li>`;
+  }
+}
 
     async function deleteEvent(eventId) {
       if (!confirm('Are you sure you want to delete this event?')) {
